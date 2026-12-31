@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="referrer"
+          content="strict-origin-when-cross-origin">
+    <title>Orion LED Live Player</title>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: #111;
+            color: #f2f2f2;
+            font-family: Arial, sans-serif;
+            min-height: 100vh;
+        }
+
+        .controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: flex-end;
+            padding: 16px;
+            background: #1c1c1c;
+            border-bottom: 1px solid #333;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .field.url {
+            flex: 1 1 280px;
+        }
+
+        .field.size {
+            width: 110px;
+        }
+
+        label {
+            font-size: 12px;
+            color: #bbb;
+        }
+
+        input {
+            height: 38px;
+            padding: 0 10px;
+            border: 1px solid #444;
+            border-radius: 6px;
+            background: #0d0d0d;
+            color: #fff;
+            font-size: 14px;
+        }
+
+        input:focus {
+            outline: 2px solid #ff0033;
+            border-color: #ff0033;
+        }
+
+        button {
+            height: 38px;
+            padding: 0 18px;
+            border: none;
+            border-radius: 6px;
+            background: #ff0033;
+            color: #fff;
+            font-size: 14px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        button:hover {
+            background: #d9002b;
+        }
+
+        .error {
+            width: 100%;
+            margin: 0;
+            color: #ff6b6b;
+            font-size: 13px;
+            min-height: 16px;
+        }
+
+        .stage {
+            padding: 16px;
+            overflow: auto;
+        }
+
+        iframe {
+            display: block;
+            border: none;
+            background: black;
+        }
+    </style>
+</head>
+<body>
+
+    <form class="controls" id="player-form">
+        <div class="field url">
+            <label for="youtube-url">YouTube URL</label>
+            <input id="youtube-url"
+                   name="url"
+                   type="text"
+                   placeholder="https://www.youtube.com/watch?v=..."
+                   autocomplete="off">
+        </div>
+
+        <div class="field size">
+            <label for="player-width">Width</label>
+            <input id="player-width"
+                   name="width"
+                   type="number"
+                   min="1"
+                   value="1920">
+        </div>
+
+        <div class="field size">
+            <label for="player-height">Height</label>
+            <input id="player-height"
+                   name="height"
+                   type="number"
+                   min="1"
+                   value="1080">
+        </div>
+
+        <button type="submit">Play</button>
+        <p class="error" id="error" role="alert"></p>
+    </form>
+
+    <div class="stage">
+        <iframe id="player"
+            referrerpolicy="strict-origin-when-cross-origin"
+            allow="autoplay; encrypted-media; fullscreen"
+            allowfullscreen>
+        </iframe>
+    </div>
+
+    <script>
+        const params = new URLSearchParams(window.location.search);
+        const urlInput = document.getElementById("youtube-url");
+        const widthInput = document.getElementById("player-width");
+        const heightInput = document.getElementById("player-height");
+        const errorEl = document.getElementById("error");
+        const player = document.getElementById("player");
+        const form = document.getElementById("player-form");
+
+        function extractVideoId(value) {
+            const input = (value || "").trim();
+            if (!input) {
+                return null;
+            }
+
+            if (/^[a-zA-Z0-9_-]{11}$/.test(input)) {
+                return input;
+            }
+
+            try {
+                const parsed = new URL(input);
+                const host = parsed.hostname.replace(/^www\./, "");
+
+                if (host === "youtu.be") {
+                    const id = parsed.pathname.split("/").filter(Boolean)[0];
+                    return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+                }
+
+                if (host === "youtube.com" || host === "m.youtube.com" || host === "youtube-nocookie.com") {
+                    const watchId = parsed.searchParams.get("v");
+                    if (watchId && /^[a-zA-Z0-9_-]{11}$/.test(watchId)) {
+                        return watchId;
+                    }
+
+                    const parts = parsed.pathname.split("/").filter(Boolean);
+                    const embedIndex = parts.findIndex((part) =>
+                        part === "embed" || part === "shorts" || part === "live"
+                    );
+                    if (embedIndex !== -1 && parts[embedIndex + 1]) {
+                        const id = parts[embedIndex + 1];
+                        return /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
+                    }
+                }
+            } catch (err) {
+                return null;
+            }
+
+            return null;
+        }
+
+        function playVideo() {
+            const videoId = extractVideoId(urlInput.value);
+            const width = parseInt(widthInput.value, 10);
+            const height = parseInt(heightInput.value, 10);
+
+            if (!videoId) {
+                errorEl.textContent = "Enter a valid YouTube URL.";
+                return;
+            }
+
+            if (!width || width < 1 || !height || height < 1) {
+                errorEl.textContent = "Enter a width and height greater than 0.";
+                return;
+            }
+
+            errorEl.textContent = "";
+            player.width = String(width);
+            player.height = String(height);
+            player.src =
+                `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&playsinline=1`;
+
+            const nextParams = new URLSearchParams({
+                video: videoId,
+                width: String(width),
+                height: String(height)
+            });
+            history.replaceState(null, "", `?${nextParams.toString()}`);
+        }
+
+        const initialVideo = params.get("video");
+        const initialUrl = params.get("url");
+        const initialWidth = params.get("width");
+        const initialHeight = params.get("height");
+
+        if (initialUrl) {
+            urlInput.value = initialUrl;
+        } else if (initialVideo) {
+            urlInput.value = initialVideo;
+        }
+
+        if (initialWidth) {
+            widthInput.value = initialWidth;
+        }
+
+        if (initialHeight) {
+            heightInput.value = initialHeight;
+        }
+
+        form.addEventListener("submit", (event) => {
+            event.preventDefault();
+            playVideo();
+        });
+
+        if (urlInput.value) {
+            playVideo();
+        }
+    </script>
+
+</body>
+</html>
